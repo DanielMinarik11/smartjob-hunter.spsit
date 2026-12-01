@@ -1,4 +1,4 @@
-﻿<div class="page-shell">
+<div class="page-shell">
   <header class="hero-section">
     <div class="header-bar">
       <div class="brand">
@@ -54,27 +54,53 @@
       <div class="field-grid">
         <label class="field">
           <span>Pracovná pozícia</span>
-          <input type="text" placeholder="napr. vývojár, účtovník" />
+          <input
+            type="text"
+            [(ngModel)]="searchFilters.title"
+            name="searchTitle"
+            placeholder="napr. kuchár"
+          />
         </label>
 
         <label class="field">
           <span>Mesto alebo región</span>
-          <input type="text" placeholder="napr. Bratislava" />
+          <input
+            type="text"
+            [(ngModel)]="searchFilters.location"
+            name="searchLocation"
+            placeholder="napr. Bratislava"
+          />
         </label>
 
         <label class="field">
           <span>Minimálna mzda</span>
-          <input type="text" placeholder="Např. 1 200 €" />
+          <input
+            type="number"
+            [(ngModel)]="searchFilters.salaryMin"
+            name="searchSalaryMin"
+            min="0"
+            step="1"
+            placeholder="Napr. 1200"
+          />
         </label>
 
         <label class="field">
           <span>Maximálna mzda</span>
-          <input type="text" placeholder="Např. 2 000 €" />
+          <input
+            type="number"
+            [(ngModel)]="searchFilters.salaryMax"
+            name="searchSalaryMax"
+            min="0"
+            step="1"
+            placeholder="Napr. 2000"
+          />
         </label>
       </div>
 
+      <p *ngIf="searchError()" class="search-error" role="alert">{{ searchError() }}</p>
+
       <div class="actions">
-        <button class="primary-button" type="button">Vyhľadať ponuky</button>
+        <button class="primary-button" type="button" (click)="searchJobs()">Vyhľadať ponuky</button>
         <button class="secondary-button" type="button" (click)="clearFilters()">Vymazať filtre</button>
       </div>
     </section>
@@ -89,9 +115,16 @@
 
       <div class="jobs-tools">
         <button class="add-button" type="button" (click)="toggleForm()">Pridať ponuku</button>
-        <span class="count-badge">{{ jobs().length }} ponúk</span>
+        <span class="count-badge">{{ filteredJobs().length }} ponúk</span>
       </div>
     </div>
+
+    <p *ngIf="jobError()" class="search-error" role="alert">{{ jobError() }}</p>
+    <div *ngIf="jobsError()" class="job-load-error" role="alert">
+      <p>{{ jobsError() }}</p>
+      <button class="secondary-button" type="button" (click)="retryLoadingJobs()">Skúsiť znova</button>
+    </div>
+    <p *ngIf="jobsLoading()" class="empty-results" role="status">Načítavam pracovné ponuky…</p>
 
     <section *ngIf="jobFormOpen()" class="job-form-panel" aria-label="Pridať novú pracovnú ponuku">
       <form class="job-form" (ngSubmit)="submitJob()">
@@ -149,7 +182,7 @@
     </section>
 
     <section class="cards-grid" aria-label="Aktuálne ponuky">
-      <article class="job-card" *ngFor="let job of jobs(); trackBy: trackJob">
+      <article class="job-card" *ngFor="let job of filteredJobs(); trackBy: trackJob">
         <div class="job-card-top">
           <div class="avatar" [style.background]="job.color">{{ job.letter }}</div>
           <button class="favorite-button" type="button" [class.active]="job.favorite" (click)="toggleFavorite(job.id)" aria-label="Uložiť ponuku">
@@ -168,11 +201,21 @@
           <span>{{ job.type }}</span>
         </div>
 
+        <button class="detail-button" type="button" (click)="openJobDetails(job)">
+          Zobraziť detail
+        </button>
+
         <div class="card-bottom">
           <div class="salary">{{ job.salaryMin | number: '1.0-0' }}€ - {{ job.salaryMax | number: '1.0-0' }}€</div>
           <div class="date-row">
             <span>{{ job.date }}</span>
-            <button class="remove-button" type="button" aria-label="Vymazať ponuku" (click)="removeJob(job.id)">
+            <button
+              *ngIf="job.ownerUid === auth.user()?.uid"
+              class="remove-button"
+              type="button"
+              aria-label="Vymazať ponuku"
+              (click)="removeJob(job)"
+            >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 6h14v2H5V6Zm2 3h10l-1 11H8L7 9Zm3-6h4l1 2h-6l1-2Z"/>
               </svg>
@@ -181,7 +224,63 @@
         </div>
       </article>
     </section>
+    <p *ngIf="!jobsLoading() && !jobsError() && filteredJobs().length === 0" class="empty-results" role="status">
+      Nenašli sa žiadne pracovné ponuky podľa zadaných filtrov.
+    </p>
   </main>
+</div>
+
+<div *ngIf="selectedJob() as job" class="account-overlay" (click)="closeJobDetails()">
+  <section
+    class="account-dialog job-detail-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="job-detail-title"
+    (click)="$event.stopPropagation()"
+  >
+    <button class="dialog-close" type="button" aria-label="Zavrieť" (click)="closeJobDetails()">×</button>
+    <p class="section-kicker">{{ job.company }}</p>
+    <h2 id="job-detail-title">{{ job.title }}</h2>
+    <dl class="job-detail-list">
+      <div><dt>Mesto</dt><dd>{{ job.location }}</dd></div>
+      <div><dt>Mzda</dt><dd>{{ job.salaryMin | number: '1.0-0' }} € – {{ job.salaryMax | number: '1.0-0' }} €</dd></div>
+      <div><dt>Pracovný pomer</dt><dd>{{ job.type }}</dd></div>
+      <div><dt>Režim práce</dt><dd>{{ job.remote }}</dd></div>
+    </dl>
+
+    <div class="profile-divider"></div>
+    <h3>Prihlásiť sa na ponuku</h3>
+    <p class="dialog-description">
+      Žiadosť odošleš pod účtom {{ auth.user()?.email || 'po prihlásení' }}.
+    </p>
+    <button *ngIf="!auth.user()" class="secondary-button" type="button" (click)="openAccount()">
+      Prihlásiť sa
+    </button>
+    <label class="cv-upload">
+      <span>Životopis (PDF, DOC alebo DOCX; max. 10 MB)</span>
+      <input
+        type="file"
+        accept=".pdf,.doc,.docx"
+        (change)="selectCv($event)"
+        [disabled]="!auth.user() || applicationBusy()"
+      />
+    </label>
+    <p *ngIf="selectedCv()" class="cv-file-name">Priložený súbor: {{ selectedCv()?.name }}</p>
+    <p *ngIf="applicationError()" class="auth-message error-message" role="alert">
+      {{ applicationError() }}
+    </p>
+    <p *ngIf="applicationNotice()" class="auth-message success-message" role="status">
+      {{ applicationNotice() }}
+    </p>
+    <button
+      class="primary-button auth-submit"
+      type="button"
+      [disabled]="applicationBusy() || !selectedCv() || !auth.user()"
+      (click)="applyToSelectedJob()"
+    >
+      {{ applicationBusy() ? 'Odosielam…' : 'Odoslať žiadosť' }}
+    </button>
+  </section>
 </div>
 
 <div *ngIf="authDialogOpen()" class="account-overlay" (click)="closeAccountDialogs()">

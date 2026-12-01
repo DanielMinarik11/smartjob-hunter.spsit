@@ -245,6 +245,89 @@
   gap: 10px;
 }
 
+.detail-button {
+  align-self: flex-start;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #514bd0;
+  font-weight: 750;
+}
+
+.detail-button:hover {
+  text-decoration: underline;
+}
+
+.job-detail-dialog {
+  width: min(100%, 560px);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.job-detail-dialog > .section-kicker {
+  margin: 0 42px 8px 0;
+}
+
+.job-detail-dialog h3 {
+  margin: 0 0 12px;
+  color: #17283f;
+  font-size: 1.2rem;
+}
+
+.job-detail-list {
+  margin: 20px 0 0;
+}
+
+.job-detail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e8ecf2;
+}
+
+.job-detail-list dt {
+  color: #76869e;
+}
+
+.job-detail-list dd {
+  margin: 0;
+  color: #1d2e47;
+  font-weight: 700;
+  text-align: right;
+}
+
+.cv-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 18px 0 8px;
+  color: #34445c;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.cv-upload input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid #dce3ed;
+  border-radius: 12px;
+  color: #1b2b43;
+}
+
+.cv-upload input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cv-file-name {
+  margin: 8px 0 16px;
+  color: #52657e;
+  overflow-wrap: anywhere;
+}
+
 .profile-action {
   min-height: 50px;
   border: 1px solid #d8e0ec;

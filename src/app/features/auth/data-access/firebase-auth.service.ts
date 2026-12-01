@@ -71,6 +71,15 @@ export class FirebaseAuthService {
     this.user.set(null);
   }
 
+  async idToken(): Promise<string> {
+    const user = this.requireAuth().currentUser;
+    if (!user) {
+      throw new Error('Najprv sa prihlás do svojho účtu.');
+    }
+
+    return user.getIdToken();
+  }
+
   async updateDisplayName(displayName: string): Promise<void> {
     const user = this.requireAuth().currentUser;
     if (!user) {

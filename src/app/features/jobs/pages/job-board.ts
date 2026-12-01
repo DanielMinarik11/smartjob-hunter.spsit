@@ -1,109 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FirebaseAuthService } from '../../auth/data-access/firebase-auth.service';
+import { JobOffer, JobOffersApiService } from '../data-access/job-offers-api.service';
 
-interface JobOffer {
-  id: number;
-  company: string;
-  title: string;
-  location: string;
-  type: string;
-  remote: string;
-  salaryMin: number;
-  salaryMax: number;
-  date: string;
-  letter: string;
-  color: string;
-  favorite: boolean;
+function normalizeSearchValue(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
 }
-
-const initialJobs: JobOffer[] = [
-  {
-    id: 1,
-    company: 'Lidl Slovenská republika',
-    title: 'Predavač / Pokladník',
-    location: 'Bratislava · Ružinov',
-    type: 'Plný úväzok',
-    remote: 'Plný úväzok',
-    salaryMin: 1100,
-    salaryMax: 1350,
-    date: 'Zverejnené Mar 15, 2026',
-    letter: 'L',
-    color: 'linear-gradient(135deg, #dfe7ff 0%, #c7d1f7 100%)',
-    favorite: false,
-  },
-  {
-    id: 2,
-    company: 'Reštaurácia Staré Mesto',
-    title: 'Čašník / Servírka',
-    location: 'Košice · Centrum',
-    type: 'Plný úväzok',
-    remote: 'Plný úväzok',
-    salaryMin: 900,
-    salaryMax: 1050,
-    date: 'Zverejnené Mar 12, 2026',
-    letter: 'R',
-    color: 'linear-gradient(135deg, #e5f4ff 0%, #d0e4ff 100%)',
-    favorite: false,
-  },
-  {
-    id: 3,
-    company: 'Hotel Riverside',
-    title: 'Samostatný kuchár',
-    location: 'Poprad / Vysoké Tatry',
-    type: 'Plný úväzok',
-    remote: 'Plný úväzok',
-    salaryMin: 1500,
-    salaryMax: 2000,
-    date: 'Zverejnené Mar 9, 2026',
-    letter: 'H',
-    color: 'linear-gradient(135deg, #dde9ff 0%, #cfe3ff 100%)',
-    favorite: true,
-  },
-  {
-    id: 4,
-    company: 'Logistics Park',
-    title: 'Skladník / Vodič',
-    location: 'Senec',
-    type: 'Plný úväzok',
-    remote: 'Nadčas',
-    salaryMin: 1200,
-    salaryMax: 1450,
-    date: 'Zverejnené Mar 8, 2026',
-    letter: 'L',
-    color: 'linear-gradient(135deg, #e8f7ed 0%, #d4ebdb 100%)',
-    favorite: false,
-  },
-  {
-    id: 5,
-    company: 'Sky Bar & Lounge',
-    title: 'Barman',
-    location: 'Bratislava',
-    type: 'Plný úväzok',
-    remote: 'Flexibilné časy / Nočné smeny',
-    salaryMin: 1000,
-    salaryMax: 1200,
-    date: 'Zverejnené Mar 4, 2026',
-    letter: 'S',
-    color: 'linear-gradient(135deg, #efeaff 0%, #ddd3ff 100%)',
-    favorite: false,
-  },
-  {
-    id: 6,
-    company: 'Penzion Pohoda',
-    title: 'Úpratováčka / Chyžná',
-    location: 'Banská Bystrica',
-    type: 'Plný úväzok',
-    remote: 'Plný úväzok',
-    salaryMin: 850,
-    salaryMax: 950,
-    date: 'Zverejnené Mar 1, 2026',
-    letter: 'P',
-    color: 'linear-gradient(135deg, #e5f7f0 0%, #d0efe3 100%)',
-    favorite: true,
-  },
-];
 
 @Component({
   selector: 'app-job-board',
@@ -113,10 +16,36 @@ const initialJobs: JobOffer[] = [
 })
 export class JobBoard {
   readonly auth = inject(FirebaseAuthService);
-  readonly jobs = signal<JobOffer[]>(initialJobs);
+  private readonly jobOffersApi = inject(JobOffersApiService);
+  readonly jobs = signal<JobOffer[]>([]);
+  readonly jobsLoading = signal(true);
+  readonly jobsError = signal('');
+  readonly jobError = signal('');
+  readonly filteredJobs = computed(() => {
+    const filters = this.appliedFilters();
+    const title = normalizeSearchValue(filters.title);
+    const location = normalizeSearchValue(filters.location);
+
+    return this.jobs().filter((job) => {
+      const matchesTitle = !title || normalizeSearchValue(job.title).includes(title);
+      const matchesLocation =
+        !location || normalizeSearchValue(job.location).includes(location);
+      const matchesMinimum =
+        filters.salaryMin === null || job.salaryMax >= filters.salaryMin;
+      const matchesMaximum =
+        filters.salaryMax === null || job.salaryMin <= filters.salaryMax;
+
+      return matchesTitle && matchesLocation && matchesMinimum && matchesMaximum;
+    });
+  });
   readonly jobFormOpen = signal(false);
   readonly authDialogOpen = signal(false);
   readonly profileDialogOpen = signal(false);
+  readonly selectedJob = signal<JobOffer | null>(null);
+  readonly selectedCv = signal<File | null>(null);
+  readonly applicationBusy = signal(false);
+  readonly applicationError = signal('');
+  readonly applicationNotice = signal('');
   readonly editingProfile = signal(false);
   readonly authMode = signal<'login' | 'register'>('login');
   readonly authBusy = signal(false);
@@ -131,6 +60,20 @@ export class JobBoard {
 
   readonly profileName = signal('');
 
+  protected readonly searchFilters = {
+    title: '',
+    location: '',
+    salaryMin: '',
+    salaryMax: '',
+  };
+  protected readonly appliedFilters = signal({
+    title: '',
+    location: '',
+    salaryMin: null as number | null,
+    salaryMax: null as number | null,
+  });
+  protected readonly searchError = signal('');
+
   readonly jobForm = {
     company: '',
     title: '',
@@ -141,67 +84,207 @@ export class JobBoard {
     remote: 'Plný úväzok',
   };
 
-  protected toggleFavorite(id: number): void {
+  constructor() {
+    void this.loadJobOffers();
+  }
+
+  private async loadJobOffers(): Promise<void> {
+    this.jobsLoading.set(true);
+    this.jobsError.set('');
+    try {
+      this.jobs.set(await this.jobOffersApi.getJobOffers());
+    } catch (error) {
+      this.jobsError.set(this.jobOffersApi.errorMessage(error));
+    } finally {
+      this.jobsLoading.set(false);
+    }
+  }
+
+  protected retryLoadingJobs(): void {
+    void this.loadJobOffers();
+  }
+
+  protected toggleFavorite(id: string): void {
     const nextJobs = this.jobs().map((job) =>
       job.id === id ? { ...job, favorite: !job.favorite } : job,
     );
     this.jobs.set(nextJobs);
   }
 
-  protected removeJob(id: number): void {
-    this.jobs.set(this.jobs().filter((job) => job.id !== id));
+  protected async removeJob(job: JobOffer): Promise<void> {
+    const confirmed = window.confirm(
+      `Naozaj chceš vymazať pracovnú ponuku „${job.title}“?`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    this.jobError.set('');
+    try {
+      await this.jobOffersApi.deleteJobOffer(job.id);
+      this.jobs.set(this.jobs().filter((currentJob) => currentJob.id !== job.id));
+    } catch (error) {
+      this.jobError.set(this.jobOffersApi.errorMessage(error));
+    }
   }
 
   protected toggleForm(): void {
     this.jobFormOpen.update((state) => !state);
   }
 
-  protected submitJob(): void {
+  protected async submitJob(): Promise<void> {
     const company = this.jobForm.company.trim();
     const title = this.jobForm.title.trim();
     const location = this.jobForm.location.trim() || 'Slovensko';
-    const salaryMin = Number(this.jobForm.salaryMin) || 800;
-    const salaryMax = Number(this.jobForm.salaryMax) || salaryMin + 250;
+    const salaryMin = this.jobForm.salaryMin === '' ? 800 : Number(this.jobForm.salaryMin);
+    const salaryMax =
+      this.jobForm.salaryMax === '' ? salaryMin + 250 : Number(this.jobForm.salaryMax);
 
-    if (!company || !title) {
+    if (!company || !title || salaryMin < 0 || salaryMax < salaryMin) {
+      this.jobError.set('Skontroluj názov pozície a zadaný mzdový rozsah.');
       return;
     }
 
-    const job: JobOffer = {
-      id: Date.now(),
-      company,
-      title,
-      location,
-      type: this.jobForm.type,
-      remote: this.jobForm.remote,
-      salaryMin,
-      salaryMax,
-      date: 'Zverejnené dnes',
-      letter: company.charAt(0).toUpperCase(),
-      color: 'linear-gradient(135deg, #e6ebff 0%, #d7ddff 100%)',
-      favorite: false,
-    };
-
-    this.jobs.update((jobs) => [job, ...jobs]);
-    this.jobForm.company = '';
-    this.jobForm.title = '';
-    this.jobForm.location = '';
-    this.jobForm.salaryMin = '';
-    this.jobForm.salaryMax = '';
-    this.jobForm.type = 'Plný úväzok';
-    this.jobForm.remote = 'Plný úväzok';
-    this.jobFormOpen.set(false);
+    this.jobError.set('');
+    try {
+      const job = await this.jobOffersApi.createJobOffer({
+        company,
+        title,
+        location,
+        type: this.jobForm.type,
+        remote: this.jobForm.remote,
+        salaryMin,
+        salaryMax,
+      });
+      this.jobs.update((jobs) => [job, ...jobs]);
+      this.jobForm.company = '';
+      this.jobForm.title = '';
+      this.jobForm.location = '';
+      this.jobForm.salaryMin = '';
+      this.jobForm.salaryMax = '';
+      this.jobForm.type = 'Plný úväzok';
+      this.jobForm.remote = 'Plný úväzok';
+      this.jobFormOpen.set(false);
+    } catch (error) {
+      this.jobError.set(this.jobOffersApi.errorMessage(error));
+    }
   }
 
-  protected trackJob(index: number, job: JobOffer): number {
+  protected trackJob(index: number, job: JobOffer): string {
     return job.id;
   }
 
-  protected clearFilters(): void {
-    const fields = document.querySelectorAll<HTMLInputElement>('.field input');
-    fields.forEach((field) => {
-      field.value = '';
+  protected openJobDetails(job: JobOffer): void {
+    this.selectedJob.set(job);
+    this.selectedCv.set(null);
+    this.applicationError.set('');
+    this.applicationNotice.set('');
+  }
+
+  protected closeJobDetails(): void {
+    this.selectedJob.set(null);
+    this.selectedCv.set(null);
+    this.applicationError.set('');
+    this.applicationNotice.set('');
+  }
+
+  protected selectCv(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    this.applicationError.set('');
+    this.applicationNotice.set('');
+
+    if (!file) {
+      this.selectedCv.set(null);
+      return;
+    }
+
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (!['pdf', 'doc', 'docx'].includes(extension ?? '')) {
+      this.selectedCv.set(null);
+      input.value = '';
+      this.applicationError.set('Prilož životopis vo formáte PDF, DOC alebo DOCX.');
+      return;
+    }
+    if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+      this.selectedCv.set(null);
+      input.value = '';
+      this.applicationError.set('Súbor musí mať veľkosť od 1 bajtu do 10 MB.');
+      return;
+    }
+
+    this.selectedCv.set(file);
+  }
+
+  protected async applyToSelectedJob(): Promise<void> {
+    const job = this.selectedJob();
+    const cv = this.selectedCv();
+    if (!job) {
+      return;
+    }
+    if (!this.auth.user()) {
+      this.applicationError.set('Pred odoslaním žiadosti sa prihlás.');
+      return;
+    }
+    if (!cv) {
+      this.applicationError.set('Najprv prilož svoj životopis.');
+      return;
+    }
+
+    this.applicationBusy.set(true);
+    this.applicationError.set('');
+    this.applicationNotice.set('');
+    try {
+      await this.jobOffersApi.applyToJob(job.id, cv);
+      this.selectedCv.set(null);
+      this.applicationNotice.set('Žiadosť aj životopis boli odoslané.');
+    } catch (error) {
+      this.applicationError.set(this.jobOffersApi.errorMessage(error));
+    } finally {
+      this.applicationBusy.set(false);
+    }
+  }
+
+  protected searchJobs(): void {
+    const salaryMin =
+      this.searchFilters.salaryMin === '' ? null : Number(this.searchFilters.salaryMin);
+    const salaryMax =
+      this.searchFilters.salaryMax === '' ? null : Number(this.searchFilters.salaryMax);
+
+    if (
+      (salaryMin !== null && (!Number.isFinite(salaryMin) || salaryMin < 0)) ||
+      (salaryMax !== null && (!Number.isFinite(salaryMax) || salaryMax < 0))
+    ) {
+      this.searchError.set('Mzda musí byť nezáporné číslo.');
+      return;
+    }
+
+    if (salaryMin !== null && salaryMax !== null && salaryMin > salaryMax) {
+      this.searchError.set('Minimálna mzda nemôže byť vyššia ako maximálna mzda.');
+      return;
+    }
+
+    this.searchError.set('');
+    this.appliedFilters.set({
+      title: this.searchFilters.title.trim(),
+      location: this.searchFilters.location.trim(),
+      salaryMin,
+      salaryMax,
     });
+  }
+
+  protected clearFilters(): void {
+    this.searchFilters.title = '';
+    this.searchFilters.location = '';
+    this.searchFilters.salaryMin = '';
+    this.searchFilters.salaryMax = '';
+    this.appliedFilters.set({
+      title: '',
+      location: '',
+      salaryMin: null,
+      salaryMax: null,
+    });
+    this.searchError.set('');
   }
 
   protected openAccount(): void {
