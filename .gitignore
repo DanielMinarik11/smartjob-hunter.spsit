@@ -65,3 +65,7 @@ baseline.json
 target/
 
 .agents
+
+/fastapi/.venv/
+/fastapi/**/__pycache__/
+/fastapi/.env
