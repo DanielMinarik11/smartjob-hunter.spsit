@@ -1,0 +1,13 @@
+Vytvoril som aplikáciu SmartJob Hunter na vyhľadávanie pracovných ponúk.
+Vytvoril som responzívny frontend v Angulari so stránkou, filtrami, kartami ponúk a detailom pracovného miesta.
+Pridal som možnosť pridávať, ukladať a odstraňovať pracovné ponuky.
+Pridal som registráciu, prihlásenie, odhlásenie a úpravu profilu cez Firebase Authentication.
+Pridal som možnosť prihlásiť sa na ponuku a nahrať životopis vo formáte PDF, DOC alebo DOCX.
+Vytvoril som backend vo FastAPI s endpointmi na pracovné ponuky a prihlášky.
+Pridal som overovanie používateľa pomocou Firebase ID tokenu.
+Pridal som uloženie ponúk a žiadostí do Firestore.
+Pridal som uloženie životopisov do Firebase Storage.
+Pridal som kontrolu veľkosti, formátu a oprávnení pri práci s dátami.
+Vytvoril som testy frontendu pre filtrovanie, detail ponuky, mazanie a API komunikáciu.
+Vytvoril som súbor start.ps1, ktorý spustí backend aj frontend.
+Nastavil som Firebase konfiguráciu a základné pravidlá Firestore.
